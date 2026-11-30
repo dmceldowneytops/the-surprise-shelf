@@ -10,8 +10,8 @@
        Never place a secret key or service_role key in this file. -->
   <script>
     window.SURPRISE_SHELF_SUPABASE = {
-      url: 'PASTE_YOUR_SUPABASE_PROJECT_URL_HERE',
-      publishableKey: 'PASTE_YOUR_SB_PUBLISHABLE_KEY_HERE'
+      url: 'https://deyqjaktdjzmtmdtjcwa.supabase.co',
+      publishableKey: 'sb_publishable_a4rGJIjJjTmB1Slcmp1SDA_fG1DD_jx'
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -3463,7 +3463,7 @@
       <button class="lantern" type="button" id="lantern" aria-label="Light up the lantern" title="A little sparkle"></button>
       <button class="hot-mug" type="button" id="mug" aria-label="Warm up the cocoa" title="A little warmth"></button>
       <div id="globesGrid" class="globes-grid" aria-label="Fifteen snow globes"><div class="loading-screen">Gathering the snow globes… ❄</div></div>
-      <button type="button" id="previewUnlockDays" hidden>Show all days for testing</button><div class="room-bottom"><span><i class="key-dot"></i> Glowing = open today</span><span><i class="key-dot past"></i> Clear = revisit</span><span><i class="key-dot future"></i> Frosted = coming soon</span></div>
+      <!-- Preview-only unlock control removed from published calendar --><div class="room-bottom"><span><i class="key-dot"></i> Glowing = open today</span><span><i class="key-dot past"></i> Clear = revisit</span><span><i class="key-dot future"></i> Frosted = coming soon</span></div>
     </div>
   </section>
   <section class="screen" id="dayScreen" aria-label="Daily winter surprise"><div class="lounge globe-world" id="lounge"><div class="globe-worldscape" aria-hidden="true"><svg viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="globeWorldSky" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#b5e8ff" stop-opacity=".22"/><stop offset="1" stop-color="#e4fbff" stop-opacity=".5"/></linearGradient></defs><path d="M0 420L120 255L255 395L370 197L516 403L668 185L802 370L941 244L1080 401L1200 288V760H0Z" fill="url(#globeWorldSky)"/><path d="M0 567Q130 488 255 549T520 537T845 535T1200 548V760H0Z" fill="#b9deed" opacity=".43"/><path d="M0 667Q160 605 306 639T657 634T945 619T1200 641V760H0Z" fill="#eefbff" opacity=".52"/><g fill="#d3f5f8" opacity=".56"><path d="M47 521l48-194 48 194zM176 545l63-238 63 238zM1025 543l60-233 60 233zM924 523l47-189 47 189z"/></g><g fill="none" stroke="#ffffff" opacity=".65"><path d="M80 523V402M240 548V393M1085 547V380M973 517V395" stroke-width="8"/></g></svg></div><div class="globe-worldshine" aria-hidden="true"></div><div class="lounge-window" aria-hidden="true"><span class="win-moon"></span><span class="win-trees">🌲🌲🌲</span></div><div class="lounge-garland" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div><div class="fireplace" aria-hidden="true"></div><div class="scene-accent" id="sceneAccent" aria-hidden="true">❄️</div><div class="day-topline"><div class="day-id" id="dayIdentity">DAY 01 · WINTER LOUNGE</div><div class="day-hint" id="dayHint">A little magic, a little friendly debate</div></div><div class="snow-progress" id="progress" aria-label="Activity progress"></div><div class="stage" id="stage" aria-live="polite"></div></div></section>
@@ -9506,7 +9506,7 @@ async function sbDreidelRows(type){
     if(isPreview){$('previewNotice').classList.remove('hidden');$('previewNotice').innerHTML='FIRST-VISIT TEST · Day 1 is ready; the other 14 globes begin frosted. Use Start over to replay from the beginning. <button type="button" id="day78Restart" style="margin-left:10px;padding:6px 11px;border-radius:14px;border:1px solid #926c43;background:#fff4d4;color:#593a25;font-weight:850;cursor:pointer">↻ Start over</button>'; }
     try{
       state.calendar=await request('getCalendarState');renderShelf();
-      if(isPreview){
+      if(isPreview && $('previewUnlockDays')){
         const unlock=$('previewUnlockDays');unlock.hidden=false;
         const draw=()=>unlock.textContent=safeStorage.get(DAY78_TEST_ALL_KEY)==='yes'?'Return to Day 1 preview':'Show all days for testing';
         draw();unlock.onclick=async()=>{safeStorage.set(DAY78_TEST_ALL_KEY,safeStorage.get(DAY78_TEST_ALL_KEY)==='yes'?'no':'yes');state.calendar=await request('getCalendarState');renderShelf();draw();};
