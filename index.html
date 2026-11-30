@@ -4513,7 +4513,7 @@ async function sbDreidelRows(type){
       $('lounge').style.setProperty('--inside-scene-x',((sceneIndex%5)*25)+'%');
       $('lounge').style.setProperty('--inside-scene-y',(Math.floor(sceneIndex/5)*50)+'%');
       $('portal').classList.remove('active');btn.classList.remove('shake');switchScreen('day');
-      if(experience.type==='polls')renderIntro();else if(experience.type==='jukebox')renderJukebox(experience);else if(experience.type==='cookieSwap')renderCookieSwap(experience);else if(experience.type==='snowmanBuilder')renderSnowmanBuilder(experience);else if(experience.type==='movieDecode')cinemaStage();else if(experience.type==='dreidelGame')dreidelStage();else if(experience.type==='guessWho')renderGuessWho(experience);else if(experience.type==='winterTrivia')renderWinterTrivia(experience);else if(experience.type==='gingerbreadWorkshop')gbStage(experience);else if(experience.type==='terriblyTold')ttStage(experience);else if(experience.type==='warmWishes')wwStage(experience);else if(experience.type==='uglySweater')usStage(experience);else if(experience.type==='candyCaneCount')ccStage(experience);else if(experience.type==='captionContest')capStage(experience);else if(experience.type==='snowballShowdown')sbStage(experience);else renderPlaceholder(experience);
+      if(experience.type==='polls')resumeDayOne();else if(experience.type==='jukebox')renderJukebox(experience);else if(experience.type==='cookieSwap')renderCookieSwap(experience);else if(experience.type==='snowmanBuilder')renderSnowmanBuilder(experience);else if(experience.type==='movieDecode')cinemaStage();else if(experience.type==='dreidelGame')dreidelStage();else if(experience.type==='guessWho')renderGuessWho(experience);else if(experience.type==='winterTrivia')renderWinterTrivia(experience);else if(experience.type==='gingerbreadWorkshop')gbStage(experience);else if(experience.type==='terriblyTold')ttStage(experience);else if(experience.type==='warmWishes')wwStage(experience);else if(experience.type==='uglySweater')usStage(experience);else if(experience.type==='candyCaneCount')ccStage(experience);else if(experience.type==='captionContest')capStage(experience);else if(experience.type==='snowballShowdown')sbStage(experience);else renderPlaceholder(experience);
     }catch(err){$('portal').classList.remove('active');btn.classList.remove('shake');toast(err.message||'Could not open that snow globe. Please try again.')}
     finally{state.opening=false}
   }
@@ -4524,6 +4524,27 @@ async function sbDreidelRows(type){
     }).join(''):'';
   }
   function stageHtml(html){const el=$('stage');el.innerHTML=html;el.classList.remove('stage-enter');void el.offsetWidth;el.classList.add('stage-enter');fillSharedNameFields()}
+  // Day 1: restore the next unfinished question from the participant's
+  // Supabase-saved ballot rather than restarting the introduction each visit.
+  // This works when the browser retains its anonymous Supabase auth session.
+  function resumeDayOne(){
+    const questions=state.exp?.questions||[];
+    if(!questions.length){renderIntro();return;}
+    const answered=q=>Object.prototype.hasOwnProperty.call(state.votes,q.id)
+      && state.votes[q.id]!==null && String(state.votes[q.id]).trim()!=='';
+    const firstUnanswered=questions.findIndex(q=>!answered(q));
+    const answeredCount=questions.filter(answered).length;
+    if(!answeredCount){renderIntro();return;}
+    if(firstUnanswered===-1){
+      state.questionIndex=questions.length-1;
+      state.mode='results';
+      renderFinale();
+      return;
+    }
+    state.questionIndex=firstUnanswered;
+    state.mode='choices';
+    renderQuestion();
+  }
   function renderIntro(){
     $('lounge').classList.remove('cookie-mode');$('stage').classList.remove('cookie-stage');
     clearRefresh();setProgress(-1);$('dayHint').textContent='Make a little mischief. See how the team votes.';$('sceneAccent').textContent='❄️';
