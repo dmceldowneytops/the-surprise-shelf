@@ -323,7 +323,9 @@
     .recipe-select{display:flex;gap:12px;align-items:center;min-width:0;flex:1;border:0;background:transparent;color:#fff;min-height:80px;padding:12px 13px;text-align:left;cursor:pointer}
     .recipe-icon{display:grid;place-items:center;width:50px;height:50px;flex-shrink:0;border-radius:17px;background:linear-gradient(180deg,#ffefc7,#e8b16d);box-shadow:0 5px 12px #29150833;color:#72421c;font-size:24px}
     .recipe-info{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}.recipe-info strong{font-size:14px;color:#fff8ec;overflow-wrap:anywhere}.recipe-info span{font-size:11px;color:#f0decd}.recipe-info em{font-size:11px;opacity:.9;color:#ffe0af;font-style:normal}
-    .remove-recipe{align-self:start;border:0;border-left:1px solid #ffffff24;background:#ffffff12;color:#fbe0d2;padding:10px 12px;font-size:20px;min-height:40px;cursor:pointer}.remove-recipe:hover{background:#b45050}
+    .remove-recipe{align-self:start;border:0;border-left:1px solid #ffffff24;background:#ffffff12;color:#fbe0d2;padding:10px 12px;font-size:20px;min-height:40px;cursor:pointer}    .remove-recipe:hover{background:#b45050}
+    .edit-recipe{align-self:stretch;border:0;border-left:1px solid #ffffff24;background:#ffffff16;color:#ffe4b8;padding:10px 12px;min-height:40px;font-size:12px;font-weight:850;white-space:nowrap;cursor:pointer}.edit-recipe:hover{background:#fff4d12c}
+    .recipe-edit-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.recipe-edit-actions .cta{flex:1;min-width:180px}.recipe-edit-note{color:#674526;font-size:12px;line-height:1.55;background:#fff0d9;border:1px solid #e0bb80;border-radius:12px;padding:10px 12px}.recipe-edit-note[hidden],#cancelRecipeEdit[hidden],#removeExistingRecipePhoto[hidden]{display:none!important}
     .recipe-empty-list{grid-column:1/-1;text-align:center;border:1px dashed #f1d7af72;padding:30px 16px;border-radius:17px;background:#ffffff11;color:#f8e8c9;line-height:1.6}
     .recipe-footer{text-align:center;margin:25px auto 0}.kitchen-snow-glimpse{font-size:13px;color:#ffe1b9;text-align:center;margin:0 auto 10px}
     @media(max-width:960px){.lounge.cookie-mode::before{height:530px;background-position:center top}.lounge.cookie-mode::after{top:506px}.cookie-hero{min-height:408px}.kitchen-grid{grid-template-columns:1fr}.recipe-list{grid-template-columns:1fr}}
@@ -3610,7 +3612,7 @@ const PREVIEW_QUESTIONS = [
     getDayOneExtrasSnapshot:1,voteDayOneExtraAndGetResults:1,getDayOneExtraResults:1,
     voteAndGetResults:1,getPollResults:1,getDayOneSnapshot:1,
     listTeamSongs:2,addTeamSong:2,removeMySong:2,
-    listTeamRecipes:3,addTeamRecipe:3,removeMyRecipe:3,
+    listTeamRecipes:3,addTeamRecipe:3,updateMyRecipe:3,removeMyRecipe:3,
     listTeamSnowmen:4,saveTeamSnowman:4,removeMySnowman:4,
     listMovieMarathon:5,addMovieMarathon:5,removeMyMovieMarathon:5,searchMoviePosters:5,
     joinRealDreidel:6,leaveRealDreidel:6,getRealDreidelState:6,spinRealDreidel:6,demoStartRealDreidel:6,
@@ -3647,7 +3649,27 @@ const PREVIEW_QUESTIONS = [
       if(!user){const result=await sbClient.auth.signInAnonymously();sbError(result.error);user=result.data?.user;}
       if(!user?.id)throw new Error('Anonymous sign-in failed. Confirm it is enabled in Supabase Authentication.');
       sbUid=user.id;
-      if(getSharedName())await sbSaveProfile();
+      // Recover the display name from the participant's existing Supabase profile
+      // when the local name cache is missing but the anonymous auth session survives.
+      // This does NOT re-identify a user if the browser erased the auth session too.
+      if(getSharedName()){
+        await sbSaveProfile();
+      }else{
+        const {data:profile,error:profileError}=await sbClient
+          .from('participants')
+          .select('display_name')
+          .eq('user_id',sbUid)
+          .maybeSingle();
+        sbError(profileError);
+        const remembered=typeof profile?.display_name==='string'
+          ? profile.display_name.trim().replace(/\s+/g,' ').slice(0,32)
+          : '';
+        if(remembered.length>=2){
+          safeStorage.set(SHARED_NAME_KEY,remembered);
+          safeStorage.set('surpriseShelf_v16_1_detectiveName',remembered);
+          updateProfileButton();
+        }
+      }
       return sbClient;
     })();
     return sbReadyPromise;
@@ -4032,7 +4054,7 @@ async function sbDreidelRows(type){
   }
   function clearRecipePhoto(){bakery.photoData='';const prev=$('recipePhotoPreview');if(prev){prev.innerHTML='<div class="photo-placeholder">No photo yet</div>';prev.classList.remove('filled');}const status=$('recipePhotoStatus');if(status)status.textContent='Optional';const input=$('recipePhoto');if(input)input.value='';}
   function resizeRecipePhoto(file){return new Promise((resolve,reject)=>{if(!file)return resolve('');if(!/^image\//.test(file.type))return reject(new Error('Please choose an image file.'));const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{let width=img.width,height=img.height;const max=900;if(width>max||height>max){const scale=Math.min(max/width,max/height);width=Math.round(width*scale);height=Math.round(height*scale);}const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,width,height);const data=canvas.toDataURL('image/jpeg',0.82);if(data.length>850000)return reject(new Error('Please use a smaller picture.'));resolve(data);};img.onerror=()=>reject(new Error('That picture could not be opened.'));img.src=String(reader.result);};reader.onerror=()=>reject(new Error('That picture could not be read.'));reader.readAsDataURL(file);});}
-  async function handleRecipePhotoChange(event){const file=event.target.files&&event.target.files[0];const status=$('recipePhotoStatus');if(!file){clearRecipePhoto();return;}if(status)status.textContent='Preparing photo…';try{const data=await resizeRecipePhoto(file);bakery.photoData=data;const prev=$('recipePhotoPreview');if(prev){prev.innerHTML=`<img src="${data}" alt="Recipe photo preview">`;prev.classList.add('filled');}if(status)status.textContent='Photo ready ✓';}catch(e){clearRecipePhoto();if(status)status.textContent=e.message||'Could not use that photo.';toast(e.message||'Could not use that photo.');}}
+  async function handleRecipePhotoChange(event){const file=event.target.files&&event.target.files[0];const status=$('recipePhotoStatus');if(!file){clearRecipePhoto();if(bakery.editingId&&!bakery.removeExistingPhoto)recipePhotoPreview(bakery.editOriginalPhoto,bakery.editOriginalPhoto?'Current photo will be kept unless replaced.':'Optional');return;}if(status)status.textContent='Preparing photo…';try{const data=await resizeRecipePhoto(file);bakery.photoData=data;bakery.removeExistingPhoto=false;updateRecipeEditControls();const prev=$('recipePhotoPreview');if(prev){prev.innerHTML=`<img src="${data}" alt="Recipe photo preview">`;prev.classList.add('filled');}if(status)status.textContent='Photo ready ✓';}catch(e){clearRecipePhoto();if(status)status.textContent=e.message||'Could not use that photo.';toast(e.message||'Could not use that photo.');}}
   function demoTallies() {
     const mine=getDemoVotes(),results={};
     PREVIEW_QUESTIONS.forEach(q=>{
@@ -4130,6 +4152,20 @@ async function sbDreidelRows(type){
             if(all.some(r=>r.title.toLowerCase()===payload.title.toLowerCase() && r.from.toLowerCase()===payload.from.toLowerCase()))throw new Error('That recipe card is already in the book.');
             const addedId='demo-recipe-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
             const next=[{id:addedId,addedAt:new Date().toISOString(),mine:true,...payload},...all];persistDemoRecipes(next);return resolve({recipes:next,addedId});
+          }
+          if(method==='updateMyRecipe'){
+            const id=String(args[0]||''),all=getDemoRecipes(),index=all.findIndex(r=>r.id===id);
+            if(index<0||!all[index].mine)throw new Error('You can only edit recipes you submitted from this participant account.');
+            const source=args[1]||{},clean=normalizePreviewRecipe(source);
+            if(all.some(r=>r.id!==id&&r.title.toLowerCase()===clean.title.toLowerCase()&&r.from.toLowerCase()===clean.from.toLowerCase()))
+              throw new Error('Another card already has that recipe name and author.');
+            // Keep the existing signed photo URL exactly unless the owner deliberately
+            // replaces it with a new file or chooses to remove it.
+            const photo=source.photo==='__KEEP_EXISTING_PHOTO__'?all[index].photo:clean.photo;
+            const next=all.slice();
+            next[index]={...all[index],...clean,photo,id:all[index].id,mine:true,updatedAt:new Date().toISOString()};
+            persistDemoRecipes(next);
+            return resolve({recipes:next,updatedId:id});
           }
           if(method==='removeMyRecipe'){
             const all=getDemoRecipes();const item=all.find(r=>r.id===args[0]);if(!item||!item.mine)throw new Error('Cannot remove this recipe.');
@@ -4800,7 +4836,7 @@ async function sbDreidelRows(type){
   function getDemoSongs(){try{return JSON.parse(safeStorage.get('surpriseShelf_v3_demoSongs')||'[]')||[]}catch(_){return []}}
   function persistDemoSongs(songs){safeStorage.set('surpriseShelf_v3_demoSongs',JSON.stringify(songs))}
 
-  const bakery={recipes:[],selectedId:null,side:'front',refreshTimer:null,busy:false,photoData:''};
+  const bakery={recipes:[],selectedId:null,side:'front',refreshTimer:null,busy:false,photoData:'',editingId:null,editOriginalPhoto:'',removeExistingPhoto:false};
   const snowWorkshop={items:[],refreshTimer:null,busy:false};
   function cookieIcon(type){return ({Cookies:'🍪',Bars:'🍫',Candy:'🍬',Savory:'🥨',Other:'🧁'})[type]||'🍪'}
   function selectedRecipe(){return bakery.recipes.find(r=>r.id===bakery.selectedId)||bakery.recipes[0]||null}
@@ -4809,7 +4845,7 @@ async function sbDreidelRows(type){
     stopMusicRefresh();stopMusicPlayer();clearRefresh();setProgress(-1);
     $('lounge').classList.add('cookie-mode');$('stage').classList.add('cookie-stage');
     $('dayHint').textContent='Step into the kitchen • Add a favorite • Flip through the recipe book';$('sceneAccent').textContent='🍪';
-    bakery.recipes=Array.isArray(exp.recipes)?exp.recipes:[];bakery.side='front';
+    bakery.recipes=Array.isArray(exp.recipes)?exp.recipes:[];bakery.side='front';bakery.editingId=null;bakery.editOriginalPhoto='';bakery.removeExistingPhoto=false;bakery.photoData='';
     if(!bakery.selectedId || !bakery.recipes.some(r=>r.id===bakery.selectedId))bakery.selectedId=bakery.recipes[0]?bakery.recipes[0].id:null;
     stageHtml(`<section class="cookie-kitchen" aria-label="Cookie Swap - Fresh From the Oven">
       <div class="cookie-hero"><div class="cookie-heading"><div class="mini-eyebrow">✦ DAY 03 · THE COOKIE KITCHEN ✦</div>
@@ -4818,7 +4854,7 @@ async function sbDreidelRows(type){
       <div class="cookie-count"><span aria-hidden="true">🍪</span><span id="recipeStatTotal">${bakery.recipes.length} recipe cards and counting</span><span aria-hidden="true">✦</span></div></div>
       <span class="cookie-puff" aria-hidden="true">♨</span><span class="cookie-puff p2" aria-hidden="true">♨</span></div>
       <div class="kitchen-grid">
-        <section class="recipe-form-panel" aria-labelledby="recipeFormTitle"><span class="recipe-pen" aria-hidden="true">✎</span><div class="panel-overline">✧ SHARE SOMETHING DELICIOUS ✧</div><h3 id="recipeFormTitle">Add your recipe</h3>
+        <section class="recipe-form-panel" aria-labelledby="recipeFormTitle"><span class="recipe-pen" aria-hidden="true">✎</span><div class="panel-overline">✧ SHARE SOMETHING DELICIOUS ✧</div><h3 id="recipeFormTitle">Add your recipe</h3><p class="recipe-edit-note" id="recipeEditNote" hidden>✎ Editing your recipe. Save changes to update this card, or cancel to leave it unchanged.</p>
         <p class="cookie-muted">The more, the merrier! Add as many recipes as you'd like—cookies, bars, candy, savory treats, and more.</p>
         <form class="recipe-form" id="recipeForm" novalidate>
           <div class="recipe-two"><div class="recipe-field"><label for="recipeTitle">Recipe name *</label><input id="recipeTitle" maxlength="120" placeholder="Grandma's chocolate chip cookies" required autocomplete="off"></div>
@@ -4827,8 +4863,8 @@ async function sbDreidelRows(type){
           <div class="recipe-field"><label for="recipeIngredients">Ingredients *</label><textarea id="recipeIngredients" maxlength="1500" placeholder="List each ingredient on its own line…" required></textarea></div>
           <div class="recipe-field"><label for="recipeDirections">Directions *</label><textarea id="recipeDirections" maxlength="2200" placeholder="Step-by-step instructions…" required></textarea></div>
           <div class="recipe-field"><label for="recipeNote">Kitchen note <small>(optional)</small></label><textarea id="recipeNote" maxlength="260" placeholder="A happy memory, serving tip, or why this is your favorite" style="min-height:72px"></textarea></div>
-          <div class="recipe-photo-row"><div class="recipe-upload"><label for="recipePhoto">Picture <small>(optional)</small></label><input id="recipePhoto" type="file" accept="image/png,image/jpeg,image/webp"><div class="cookie-muted" id="recipePhotoStatus">Optional</div></div><div class="photo-preview" id="recipePhotoPreview"><div class="photo-placeholder">No photo yet</div></div></div>
-          <button class="cta" type="submit" id="addRecipeButton">＋ Add to the recipe book</button>
+          <div class="recipe-photo-row"><div class="recipe-upload"><label for="recipePhoto">Picture <small>(optional)</small></label><input id="recipePhoto" type="file" accept="image/png,image/jpeg,image/webp"><div class="cookie-muted" id="recipePhotoStatus">Optional</div><button class="recipe-button ghosty" id="removeExistingRecipePhoto" type="button" hidden>Remove current picture</button></div><div class="photo-preview" id="recipePhotoPreview"><div class="photo-placeholder">No photo yet</div></div></div>
+          <div class="recipe-edit-actions"><button class="cta" type="submit" id="addRecipeButton">＋ Add to the recipe book</button><button class="recipe-button ghosty" type="button" id="cancelRecipeEdit" hidden>Cancel editing</button></div>
           <div class="recipe-feedback" id="recipeFeedback" role="status" aria-live="polite"></div>
         </form></section>
         <section class="recipe-book-panel" aria-labelledby="recipeBookTitle"><div class="book-topline"><div><div class="panel-overline">📖 A LITTLE RECIPE MAGIC</div><h3 id="recipeBookTitle">Our recipe book</h3></div><span class="book-counter" id="recipeCounter" aria-live="polite"></span></div>
@@ -4841,6 +4877,8 @@ async function sbDreidelRows(type){
     $('recipeForm').addEventListener('submit',submitRecipe);
     $('recipeForm').addEventListener('input',event=>{if(event.target?.classList){event.target.classList.remove('field-invalid');}});
     $('recipePhoto').addEventListener('change',handleRecipePhotoChange);
+    $('cancelRecipeEdit').onclick=()=>cancelRecipeEditing();
+    $('removeExistingRecipePhoto').onclick=()=>toggleRecipePhotoRemoval();
     $('refreshRecipes').onclick=()=>refreshRecipes(false);$('recipeHome').onclick=goHome;
     renderRecipeBook();renderRecipeList();updateRecipeStats();startRecipeRefresh();
   }
@@ -4856,11 +4894,12 @@ async function sbDreidelRows(type){
       </article>
       <article class="recipe-face back"><span class="recipe-paper-hole" aria-hidden="true"></span><span class="recipe-card-corner" aria-hidden="true">✧ FROM OUR RECIPE BOX</span><span class="recipe-ribbon">📖 How to make it</span><div class="recipe-section-title">Ingredients</div><div class="recipe-copy">${escapeHtml(card.ingredients)}</div><div class="recipe-section-title" style="margin-top:17px">Directions</div><div class="recipe-copy">${escapeHtml(card.directions)}</div></article>
     </div></div><div class="recipe-card-controls"><div><button class="recipe-button ghosty" id="recipePrev" type="button">← Previous</button> <button class="recipe-button ghosty" id="recipeNext" type="button">Next →</button></div>
-    <div><button class="recipe-button featured" id="printRecipe" type="button">⎙ Print recipe</button> <button class="recipe-button featured" id="flipRecipe" type="button" aria-pressed="${bakery.side==='back'}">${bakery.side==='front'?'↻ Flip the card':'↻ See the front'}</button>${card.mine?` <button class="recipe-button warn" id="removeRecipeCurrent" type="button">Remove mine</button>`:''}</div></div>`;
+    <div><button class="recipe-button featured" id="printRecipe" type="button">⎙ Print recipe</button> <button class="recipe-button featured" id="flipRecipe" type="button" aria-pressed="${bakery.side==='back'}">${bakery.side==='front'?'↻ Flip the card':'↻ See the front'}</button>${card.mine?` <button class="recipe-button ghosty" id="editRecipeCurrent" type="button">✎ Edit mine</button> <button class="recipe-button warn" id="removeRecipeCurrent" type="button">Remove mine</button>`:''}</div></div>`;
     $('recipePrev').onclick=()=>cycleRecipe(-1);$('recipeNext').onclick=()=>cycleRecipe(1);
     $('printRecipe').onclick=()=>day79PrintRecipe(card);
     requestAnimationFrame(()=>day79SizeRecipeCard(host));
     $('flipRecipe').onclick=()=>{bakery.side=bakery.side==='front'?'back':'front';$('recipeCard').classList.toggle('flipped',bakery.side==='back');$('flipRecipe').textContent=bakery.side==='back'?'↻ See the front':'↻ Flip the card';$('flipRecipe').setAttribute('aria-pressed',String(bakery.side==='back'));playSound('tap')};
+    const edit=$('editRecipeCurrent');if(edit)edit.onclick=()=>beginRecipeEdit(card.id);
     const rem=$('removeRecipeCurrent');if(rem)rem.onclick=()=>removeRecipe(card.id);
   }
   function day79SizeRecipeCard(host){
@@ -4891,12 +4930,61 @@ async function sbDreidelRows(type){
   function renderRecipeList(){
     const list=$('recipeList');if(!list)return;
     if(!bakery.recipes.length){list.innerHTML=`<div class="recipe-empty-list">🍪 The cookie counter is waiting for its first contribution. You're invited to get things started!</div>`;return;}
-    list.innerHTML=bakery.recipes.map(r=>`<div class="recipe-row ${r.id===bakery.selectedId?'active':''}"><button class="recipe-select" type="button" data-recipe="${escapeHtml(r.id)}">${r.photo?`<span class="recipe-thumb"><img src="${r.photo}" alt=""></span>`:`<span class="recipe-icon" aria-hidden="true">${cookieIcon(r.type)}</span>`}<span class="recipe-info"><strong>${escapeHtml(r.title)}</strong><span>From ${escapeHtml(r.from)} · ${escapeHtml(r.type)}</span>${r.note?`<em>${escapeHtml(r.note.slice(0,75))}${r.note.length>75?'…':''}</em>`:''}</span></button>${r.mine?`<button class="remove-recipe" type="button" data-remove-recipe="${escapeHtml(r.id)}" aria-label="Remove ${escapeHtml(r.title)}">×</button>`:''}</div>`).join('');
+    list.innerHTML=bakery.recipes.map(r=>`<div class="recipe-row ${r.id===bakery.selectedId?'active':''}"><button class="recipe-select" type="button" data-recipe="${escapeHtml(r.id)}">${r.photo?`<span class="recipe-thumb"><img src="${r.photo}" alt=""></span>`:`<span class="recipe-icon" aria-hidden="true">${cookieIcon(r.type)}</span>`}<span class="recipe-info"><strong>${escapeHtml(r.title)}</strong><span>From ${escapeHtml(r.from)} · ${escapeHtml(r.type)}</span>${r.note?`<em>${escapeHtml(r.note.slice(0,75))}${r.note.length>75?'…':''}</em>`:''}</span></button>${r.mine?`<button class="edit-recipe" type="button" data-edit-recipe="${escapeHtml(r.id)}" aria-label="Edit ${escapeHtml(r.title)}">✎ Edit</button><button class="remove-recipe" type="button" data-remove-recipe="${escapeHtml(r.id)}" aria-label="Remove ${escapeHtml(r.title)}">×</button>`:''}</div>`).join('');
     list.querySelectorAll('[data-recipe]').forEach(b=>b.onclick=()=>{bakery.selectedId=b.dataset.recipe;bakery.side='front';renderRecipeBook();renderRecipeList()});
+    list.querySelectorAll('[data-edit-recipe]').forEach(b=>b.onclick=()=>beginRecipeEdit(b.dataset.editRecipe));
     list.querySelectorAll('[data-remove-recipe]').forEach(b=>b.onclick=()=>removeRecipe(b.dataset.removeRecipe));
   }
   function cycleRecipe(delta){if(!bakery.recipes.length)return;const index=bakery.recipes.findIndex(r=>r.id===bakery.selectedId);const next=(index<0?0:(index+delta+bakery.recipes.length)%bakery.recipes.length);bakery.selectedId=bakery.recipes[next].id;bakery.side='front';renderRecipeBook();renderRecipeList();}
-  function setRecipeSubmitting(busy){bakery.busy=busy;const button=$('addRecipeButton');if(button){button.disabled=busy;button.textContent=busy?'⏳ Sliding your recipe into the book…':'＋ Add to the recipe book';}}
+  function setRecipeSubmitting(busy){
+    bakery.busy=busy;
+    const button=$('addRecipeButton');
+    if(button){button.disabled=busy;button.textContent=busy?(bakery.editingId?'⏳ Saving your changes…':'⏳ Sliding your recipe into the book…'):(bakery.editingId?'✓ Save changes':'＋ Add to the recipe book');}
+    const cancel=$('cancelRecipeEdit');if(cancel)cancel.disabled=busy;
+    const removePhoto=$('removeExistingRecipePhoto');if(removePhoto)removePhoto.disabled=busy;
+  }
+  function recipePhotoPreview(photo,statusText){
+    const prev=$('recipePhotoPreview');
+    if(prev){prev.innerHTML=photo?`<img src="${escapeHtml(photo)}" alt="Recipe photo preview">`:'<div class="photo-placeholder">No photo yet</div>';prev.classList.toggle('filled',!!photo);}
+    const status=$('recipePhotoStatus');if(status)status.textContent=statusText||'Optional';
+  }
+  function updateRecipeEditControls(){
+    const editing=!!bakery.editingId;
+    const heading=$('recipeFormTitle');if(heading)heading.textContent=editing?'Edit your recipe':'Add your recipe';
+    const note=$('recipeEditNote');if(note)note.hidden=!editing;
+    const cancel=$('cancelRecipeEdit');if(cancel)cancel.hidden=!editing;
+    const removePhoto=$('removeExistingRecipePhoto');if(removePhoto){removePhoto.hidden=!editing||!bakery.editOriginalPhoto;removePhoto.textContent=bakery.removeExistingPhoto?'Undo picture removal':'Remove current picture';}
+    setRecipeSubmitting(false);
+  }
+  function cancelRecipeEditing(){
+    if(bakery.busy)return;
+    bakery.editingId=null;bakery.editOriginalPhoto='';bakery.removeExistingPhoto=false;
+    const form=$('recipeForm');if(form)form.reset();
+    clearRecipePhoto();fillSharedNameFields(true);updateRecipeEditControls();
+    const feedback=$('recipeFeedback');if(feedback){feedback.textContent='';feedback.classList.remove('success');}
+  }
+  function beginRecipeEdit(id){
+    if(bakery.busy)return;
+    const recipe=bakery.recipes.find(r=>r.id===id);
+    if(!recipe||!recipe.mine){toast('You can only edit your own recipe.');return;}
+    bakery.editingId=recipe.id;bakery.editOriginalPhoto=recipe.photo||'';bakery.removeExistingPhoto=false;bakery.photoData='';
+    const fields={recipeTitle:recipe.title,recipeType:recipe.type,recipeFrom:recipe.from,recipeIngredients:recipe.ingredients,recipeDirections:recipe.directions,recipeNote:recipe.note||''};
+    for(const [key,value] of Object.entries(fields)){const input=$(key);if(input)input.value=value||'';}
+    const input=$('recipePhoto');if(input)input.value='';
+    recipePhotoPreview(recipe.photo||'',recipe.photo?'Current photo will be kept unless replaced.':'Optional');
+    const feedback=$('recipeFeedback');if(feedback){feedback.textContent='';feedback.classList.remove('success');}
+    bakery.selectedId=recipe.id;bakery.side='front';renderRecipeBook();renderRecipeList();
+    updateRecipeEditControls();
+    $('recipeFormTitle')?.scrollIntoView({behavior:motionReduced()?'auto':'smooth',block:'center'});
+    $('recipeTitle')?.focus({preventScroll:true});
+  }
+  function toggleRecipePhotoRemoval(){
+    if(!bakery.editingId||!bakery.editOriginalPhoto||bakery.busy)return;
+    bakery.removeExistingPhoto=!bakery.removeExistingPhoto;
+    bakery.photoData='';const input=$('recipePhoto');if(input)input.value='';
+    recipePhotoPreview(bakery.removeExistingPhoto?'':bakery.editOriginalPhoto,bakery.removeExistingPhoto?'Current picture will be removed when you save.':'Current photo will be kept unless replaced.');
+    updateRecipeEditControls();
+  }
   async function submitRecipe(event){
     event.preventDefault();if(bakery.busy)return;
     const fb=$('recipeFeedback');fb.textContent='';fb.classList.remove('success');
@@ -4904,21 +4992,31 @@ async function sbDreidelRows(type){
     const missing=required.filter(([id])=>!$(id).value.trim());
     required.forEach(([id])=>$(id).classList.toggle('field-invalid',missing.some(([mid])=>mid===id)));
     if(missing.length){fb.textContent='Almost there! Please add '+missing.map(x=>x[1]).join(', ')+'.';$(missing[0][0]).focus();return;}
-    const fields={title:$('recipeTitle').value.trim(),from:$('recipeFrom').value.trim(),type:$('recipeType').value,ingredients:$('recipeIngredients').value.trim(),directions:$('recipeDirections').value.trim(),note:$('recipeNote').value.trim(),photo:bakery.photoData||''};
+    const editingId=bakery.editingId;const current=editingId?bakery.recipes.find(r=>r.id===editingId&&r.mine):null;
+    if(editingId&&!current){fb.textContent='This recipe is no longer available to edit. Refresh the cards and try again.';return;}
+    const photo=bakery.photoData||(editingId&&!bakery.removeExistingPhoto?'__KEEP_EXISTING_PHOTO__':'');
+    const fields={title:$('recipeTitle').value.trim(),from:$('recipeFrom').value.trim(),type:$('recipeType').value,ingredients:$('recipeIngredients').value.trim(),directions:$('recipeDirections').value.trim(),note:$('recipeNote').value.trim(),photo};
     try{normalizePreviewRecipe(fields)}catch(e){fb.textContent=e.message;return;}
-    setRecipeSubmitting(true);fb.textContent='A moment in the oven… adding your card!';
-    try{const result=await request('addTeamRecipe',fields,participantId);bakery.recipes=result.recipes;bakery.selectedId=result.addedId||bakery.selectedId;bakery.side='front';$('recipeForm').reset();fillSharedNameFields(true);clearRecipePhoto();fb.classList.add('success');fb.textContent='✓ Fresh from the oven! Your recipe is now in the team book. Add another any time.';renderRecipeBook();renderRecipeList();updateRecipeStats();playSound('finish');toast('🍪 A fresh recipe has joined the book!');}
-    catch(e){fb.classList.remove('success');fb.textContent=e.message||'Could not add your recipe. Please try again.';}
+    setRecipeSubmitting(true);fb.textContent=editingId?'Saving changes to your existing card…':'A moment in the oven… adding your card!';
+    try{
+      const result=editingId?await request('updateMyRecipe',editingId,fields,participantId):await request('addTeamRecipe',fields,participantId);
+      bakery.recipes=result.recipes;bakery.selectedId=result.updatedId||result.addedId||bakery.selectedId;bakery.side='front';
+      bakery.editingId=null;bakery.editOriginalPhoto='';bakery.removeExistingPhoto=false;
+      $('recipeForm').reset();fillSharedNameFields(true);clearRecipePhoto();updateRecipeEditControls();
+      fb.classList.add('success');fb.textContent=editingId?'✓ Saved! Your existing recipe card has been updated.':'✓ Fresh from the oven! Your recipe is now in the team book. Add another any time.';
+      renderRecipeBook();renderRecipeList();updateRecipeStats();playSound('finish');toast(editingId?'✓ Recipe updated — no duplicate card created.':'🍪 A fresh recipe has joined the book!');
+    }
+    catch(e){fb.classList.remove('success');fb.textContent=e.message||(editingId?'Could not update your recipe. Please try again.':'Could not add your recipe. Please try again.');}
     finally{setRecipeSubmitting(false);}
   }
   async function removeRecipe(id){const r=bakery.recipes.find(x=>x.id===id);if(!r||!r.mine)return;
     if(!window.confirm('Remove “'+r.title+'” from the recipe book?'))return;
-    try{const result=await request('removeMyRecipe',id,participantId);bakery.recipes=result.recipes;if(bakery.selectedId===id)bakery.selectedId=bakery.recipes[0]?bakery.recipes[0].id:null;bakery.side='front';renderRecipeBook();renderRecipeList();updateRecipeStats();toast('Recipe removed.');}
+    try{const result=await request('removeMyRecipe',id,participantId);bakery.recipes=result.recipes;if(bakery.editingId===id)cancelRecipeEditing();if(bakery.selectedId===id)bakery.selectedId=bakery.recipes[0]?bakery.recipes[0].id:null;bakery.side='front';renderRecipeBook();renderRecipeList();updateRecipeStats();toast('Recipe removed.');}
     catch(e){toast(e.message||'Could not remove your recipe.');}
   }
   async function refreshRecipes(manual){if(state.view!=='day'||!state.exp||state.exp.type!=='cookieSwap')return;
     const btn=$('refreshRecipes');if(manual===false&&btn){btn.disabled=true;btn.textContent='Refreshing…';}
-    try{const result=await request('listTeamRecipes',participantId);const previous=bakery.recipes.length;bakery.recipes=result.recipes;if(!bakery.selectedId||!bakery.recipes.some(r=>r.id===bakery.selectedId))bakery.selectedId=bakery.recipes[0]?bakery.recipes[0].id:null;renderRecipeBook();renderRecipeList();updateRecipeStats();if(manual===false)toast(bakery.recipes.length>previous?'A new recipe just landed in the kitchen!':'Recipe book is up to date.');}
+    try{const result=await request('listTeamRecipes',participantId);const previous=bakery.recipes.length;bakery.recipes=result.recipes;if(bakery.editingId&&!bakery.recipes.some(r=>r.id===bakery.editingId&&r.mine)){cancelRecipeEditing();toast('Your recipe is no longer available to edit.');}if(!bakery.selectedId||!bakery.recipes.some(r=>r.id===bakery.selectedId))bakery.selectedId=bakery.recipes[0]?bakery.recipes[0].id:null;renderRecipeBook();renderRecipeList();updateRecipeStats();if(manual===false)toast(bakery.recipes.length>previous?'A new recipe just landed in the kitchen!':'Recipe book is up to date.');}
     catch(e){if(manual===false)toast('Could not refresh recipes just now.');}
     finally{if(btn){btn.disabled=false;btn.textContent='↻ Refresh cards';}}
   }
